@@ -82,8 +82,18 @@ jobs:
           path: app/src/main/jniLibs/arm64-v8a
           key: native-${{ env.TINYASR_REF }}-${{ hashFiles('scripts/build_native.sh', 'app/src/main/cpp/**') }}
 
+      - name: 检查原生库是否已存在
+        id: native-check
+        run: |
+          if [ -f app/src/main/jniLibs/arm64-v8a/libtinyasr_jni.so ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "已存在原生库（来自缓存），跳过编译"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 编译 ARM64 原生库（TinyASR 运行库 + JNI 桥接）
-        if: steps.native-cache.outputs.cache-hit != 'true'
+        if: steps.native-check.outputs.present != 'true'
         env:
           TINYASR_REF: ${{ env.TINYASR_REF }}
           ANDROID_API: ${{ env.NATIVE_API }}
@@ -96,11 +106,24 @@ jobs:
           path: app/src/main/assets/tinyasr
           key: models-${{ env.TINYASR_REF }}-${{ hashFiles('scripts/fetch_models.sh') }}
 
-      - name: 下载并内置离线模型（TinyASR zh / en-ru-uk，TinyLID，Silero VAD）
-        if: steps.model-cache.outputs.cache-hit != 'true'
+      - name: 下载并内置离线模型（每次都运行，已存在的有效文件会跳过）
         env:
           TINYASR_REF: ${{ env.TINYASR_REF }}
         run: bash scripts/fetch_models.sh
+
+      - name: 校验模型文件与原生库（打包前）
+        run: |
+          status=0
+          for f in zh.tzf.gz en-ru-uk.tzf.gz tinylid.bin.gz silero_vad.onnx.gz; do
+            p="app/src/main/assets/tinyasr/$f"
+            if [ ! -s "$p" ]; then
+              echo "::error::缺少模型文件 $p"; status=1; continue
+            fi
+            gzip -t "$p" || { echo "::error::模型文件损坏 $p"; status=1; }
+          done
+          [ -f app/src/main/jniLibs/arm64-v8a/libtinyasr_jni.so ] || { echo "::error::缺少 libtinyasr_jni.so"; status=1; }
+          ls -lh app/src/main/assets/tinyasr app/src/main/jniLibs/arm64-v8a || true
+          exit $status
 
       - name: 配置 Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -126,12 +149,22 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle :app:assembleRelease --stacktrace
 
-      - name: 整理 APK 文件名
+      - name: 检查 APK 是否包含模型与原生库
         run: |
-          VERSION="$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)"
-          mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/TinyASR-Ball-${VERSION}.apk"
-          ls -lh dist
+          APK="app/build/outputs/apk/release/app-release.apk"
+          LIST="$(unzip -Z1 "$APK")"
+          status=0
+          for f in zh.tzf.gz en-ru-uk.tzf.gz tinylid.bin.gz silero_vad.onnx.gz; do
+            if ! grep -qx "assets/tinyasr/$f" <<< "$LIST"; then
+              echo "::error::APK 缺少 assets/tinyasr/$f"; status=1
+            fi
+          done
+          if ! grep -qx "lib/arm64-v8a/libtinyasr_jni.so" <<< "$LIST"; then
+            echo "::error::APK 缺少 lib/arm64-v8a/libtinyasr_jni.so"; status=1
+          fi
+          echo "APK 内相关条目："
+          grep -E "^(assets/tinyasr|lib/)" <<< "$LIST" || true
+          exit $status
 
       - name: 上传 APK Artifact
         uses: actions/upload-artifact@v4
