@@ -87,10 +87,11 @@
 1. 安装 JDK 17。
 2. 安装 Android SDK 组件：`platforms;android-35`、`build-tools;35.0.0`、`ndk;26.3.11579264`、`cmake;3.22.1`。
 3. 安装 Rust，添加 `aarch64-linux-android` 目标。
-4. 运行 `scripts/build_native.sh`：用 Rust 交叉编译 TinyASR 运行库（`--features c-api`），再用 CMake 编译 JNI 桥接库 `libtinyasr_jni.so`（结果会缓存）。
-5. 运行 `scripts/fetch_models.sh`：下载 4 个模型文件到 assets。
+4. 若原生库不存在（缓存未命中），运行 `scripts/build_native.sh`：用 Rust 交叉编译 TinyASR 运行库（`--features c-api`），再用 CMake 编译 JNI 桥接库 `libtinyasr_jni.so`。
+5. 运行 `scripts/fetch_models.sh`：下载 4 个模型文件到 assets（已存在且有效的文件会跳过），并用 `gzip -t` 校验。
 6. Gradle 8.9 打包 Release APK（Java 与 Kotlin 统一为 JVM 17）。
-7. 上传 **TinyASR-Ball-APK** Artifact。
+7. **检查 APK 内容**：确认 `assets/tinyasr/` 下 4 个模型文件和 `lib/arm64-v8a/libtinyasr_jni.so` 都在。缺任何一个，构建直接失败，并在日志里写明缺的是哪个文件。
+8. 上传 **TinyASR-Ball-APK** Artifact。
 
 ### 3. 发布 Release
 
@@ -129,16 +130,18 @@
 
 ```bash
 export ANDROID_NDK=$ANDROID_SDK_ROOT/ndk/26.3.11579264
-bash scripts/build_native.sh     # 编译 libtinyasr.a 与 libtinyasr_jni.so
-bash scripts/fetch_models.sh     # 下载模型
-gradle :app:assembleRelease      # 或用 Android Studio 打开后构建
+bash scripts/build_native.sh     # 编译 libtinyasr.a 与 libtinyasr_jni.so（只需一次）
+gradle :app:assembleRelease      # 构建前会自动下载缺失的模型
 ```
+
+模型下载已集成到 Gradle 构建中（任务 `fetchTinyAsrModels`，文件已存在则跳过）。原生库没有编译时，构建会失败并提示运行 `scripts/build_native.sh`，这样不会生成一个缺少识别能力的 APK。
 
 ## 七、常见问题
 
 - **点击输入框后没有悬浮球**：确认三项权限都已授权，并且“启用悬浮球”开关已打开。部分全屏游戏或特殊窗口不会显示。
 - **提示“当前应用不支持写入文字”**：该应用的输入控件不支持无障碍写入（部分自绘输入框、游戏内输入框）。
 - **识别中手动修改了输入框**：为避免覆盖你的输入，识别会自动停止，重新点击悬浮球即可继续。
+- **提示“缺少模型”**：说明 APK 中没有内置模型。常见原因是构建时没有下载模型（本地编译没有运行脚本，或 CI 日志里 “检查 APK 内容” 步骤失败）。主界面会列出 APK 中实际找到了哪些文件。
 - **首次启动慢**：需要解压模型并加载；之后模型常驻内存，启动快很多。
 - **识别不准**：这是一个小模型，安静环境、离麦克风近、语速适中效果最好。
 

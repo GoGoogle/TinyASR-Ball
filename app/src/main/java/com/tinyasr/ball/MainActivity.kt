@@ -125,11 +125,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun checkModels(): String {
-        val missing = ModelFiles.missingAssets(this)
-        return if (missing.isEmpty()) {
-            "✅ 模型已内置（纯离线）：TinyASR 中文 zh、英文 en-ru-uk，TinyLID 语种识别。首次启动会解压到应用目录。"
+        val problems = mutableListOf<String>()
+        if (runCatching { System.loadLibrary("tinyasr_jni") }.isFailure) {
+            problems += "❌ 原生库 libtinyasr_jni.so 未内置（APK 不包含 arm64 原生库）"
+        }
+        if (ModelFiles.missingAssets(this).isNotEmpty()) {
+            problems += "❌ ${ModelFiles.describeMissing(this)}"
+        }
+        return if (problems.isEmpty()) {
+            "✅ 模型与原生库已内置（纯离线）：TinyASR 中文 zh、英文 en-ru-uk，TinyLID 语种识别。首次启动会解压到应用目录。"
         } else {
-            "❌ 缺少模型文件：${missing.joinToString("、")}。请通过 GitHub Actions 重新构建 APK。"
+            problems.joinToString("\n") + "\n请用 GitHub Actions 重新构建 APK，或在本地先运行 scripts/build_native.sh 与 scripts/fetch_models.sh。"
         }
     }
 

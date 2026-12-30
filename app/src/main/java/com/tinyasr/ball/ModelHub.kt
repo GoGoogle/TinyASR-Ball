@@ -29,6 +29,14 @@ object ModelFiles {
         return ASSETS.filter { it !in names }
     }
 
+    /** 给界面看的诊断信息：说明 APK 里实际找到了什么。 */
+    fun describeMissing(context: Context): String {
+        val found = context.assets.list("tinyasr")?.toList().orEmpty()
+        if (found.isEmpty()) return "APK 中没有 assets/tinyasr 目录，构建时没有内置模型"
+        val missing = ASSETS.filter { it !in found }
+        return "APK 中只找到 ${found.size} 个模型文件，缺少：${missing.joinToString("、")}"
+    }
+
     fun ensure(context: Context): ModelPaths {
         val root = File(context.filesDir, VERSION)
         val done = File(root, ".complete")

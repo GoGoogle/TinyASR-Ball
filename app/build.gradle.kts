@@ -65,3 +65,47 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-ktx:1.9.2")
 }
+
+// ---------------- TinyASR 模型与原生库 ----------------
+// 构建前自动把模型补齐到 assets（已存在且非空的文件会跳过），不依赖 CI 缓存或手动运行脚本。
+val tinyAsrRef: String = System.getenv("TINYASR_REF") ?: "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+val tinyAsrModelFiles = listOf("zh.tzf.gz", "en-ru-uk.tzf.gz", "tinylid.bin.gz", "silero_vad.onnx.gz")
+val tinyAsrAssets = file("src/main/assets/tinyasr")
+
+val fetchTinyAsrModels by tasks.registering {
+    group = "tinyasr"
+    description = "下载 TinyASR 模型到 assets（已存在且非空的文件跳过）"
+    doLast {
+        tinyAsrAssets.mkdirs()
+        for (name in tinyAsrModelFiles) {
+            val out = File(tinyAsrAssets, name)
+            if (out.isFile && out.length() > 0L) continue
+            logger.lifecycle("下载模型 $name ...")
+            val tmp = File(tinyAsrAssets, "$name.part")
+            java.net.URL("https://raw.githubusercontent.com/dkaraush/tinyasr/$tinyAsrRef/models/$name")
+                .openStream()
+                .use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            if (!tmp.renameTo(out)) throw GradleException("无法写入模型文件：$name")
+        }
+    }
+}
+
+val checkTinyAsrNative by tasks.registering {
+    group = "tinyasr"
+    description = "检查 ARM64 原生库是否已编译"
+    doLast {
+        val so = file("src/main/jniLibs/arm64-v8a/libtinyasr_jni.so")
+        if (!so.isFile) {
+            throw GradleException(
+                "缺少 libtinyasr_jni.so：请先运行 scripts/build_native.sh（需要 ANDROID_NDK 和 Rust），或使用 GitHub Actions 构建。"
+            )
+        }
+    }
+}
+
+tasks.matching { it.name.matches(Regex("merge.*Assets")) }.configureEach {
+    dependsOn(fetchTinyAsrModels)
+}
+tasks.matching { it.name.matches(Regex("merge.*JniLibFolders")) }.configureEach {
+    dependsOn(checkTinyAsrNative)
+}
