@@ -66,6 +66,7 @@ kotlin {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-ktx:1.9.2")
+    implementation("androidx.documentfile:documentfile:1.0.1")
 }
 
 // ---------------- TinyASR 模型与原生库 ----------------

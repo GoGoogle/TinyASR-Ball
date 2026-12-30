@@ -18,6 +18,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -51,6 +52,19 @@ class MainActivity : ComponentActivity() {
     }
     private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         refreshUi()
+    }
+    private val modelFolderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val result = ModelFiles.importFolder(this, uri)
+                ModelHub.reload()
+                Toast.makeText(this, result, Toast.LENGTH_LONG).show()
+                refreshUi()
+            } catch (e: Exception) {
+                Toast.makeText(this, "模型导入失败：${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private lateinit var content: LinearLayout
@@ -127,16 +141,14 @@ class MainActivity : ComponentActivity() {
     private fun checkModels(): String {
         val problems = mutableListOf<String>()
         if (runCatching { System.loadLibrary("tinyasr_jni") }.isFailure) {
-            problems += "❌ 原生库 libtinyasr_jni.so 未内置（APK 不包含 arm64 原生库）"
+            problems += "原生库 libtinyasr_jni.so 未内置（APK 不包含 arm64 原生库）"
         }
-        if (ModelFiles.missingAssets(this).isNotEmpty()) {
-            problems += "❌ ${ModelFiles.describeMissing(this)}"
+        if (ModelFiles.missingAssets(this).isNotEmpty() && !ModelFiles.hasImported(this)) {
+            problems += ModelFiles.describeMissing(this)
         }
-        return if (problems.isEmpty()) {
-            "✅ 模型与原生库已内置（纯离线）：TinyASR 中文 zh、英文 en-ru-uk，TinyLID 语种识别。首次启动会解压到应用目录。"
-        } else {
-            problems.joinToString("\n") + "\n请用 GitHub Actions 重新构建 APK，或在本地先运行 scripts/build_native.sh 与 scripts/fetch_models.sh。"
-        }
+        if (problems.isNotEmpty()) return "模型状态异常：\n${problems.joinToString("\n")}"
+        val source = if (ModelFiles.hasImported(this)) "已选择本地模型" else "使用 APK 内置模型"
+        return "模型状态正常（$source）。\n支持中文、英文识别及 TinyLID 语种判断。\n可通过下方按钮导入模型文件夹；导入后优先使用本地模型，清除后恢复内置模型。"
     }
 
     // ---------------- 界面 ----------------
@@ -203,6 +215,16 @@ class MainActivity : ComponentActivity() {
         content.addView(section("四、模型"))
         modelStatus = text("", 13f)
         content.addView(modelStatus)
+        content.addView(button("选择本地模型文件夹") { modelFolderLauncher.launch(null) })
+        content.addView(button("恢复使用内置模型") {
+            ModelFiles.clearImported(this)
+            Toast.makeText(this, "已切换为内置模型，下一次识别时生效。", Toast.LENGTH_LONG).show()
+            refreshUi()
+        })
+        content.addView(text(
+            "请先将同一版本的四个模型文件放在一个文件夹中：zh.tzf、en-ru-uk.tzf、tinylid.bin、silero_vad.onnx。也支持对应的 .gz 压缩文件。选择该文件夹即可导入；应用会复制到私有目录，不会修改原文件。建议停止语音识别后再更新模型。",
+            13f,
+        ))
     }
 
     private fun buildLanguageGroup(): RadioGroup {
