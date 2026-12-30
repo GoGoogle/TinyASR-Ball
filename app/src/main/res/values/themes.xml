@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 使用系统自带主题，不依赖 AppCompat -->
+    <style name="Theme.TinyAsrBall" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

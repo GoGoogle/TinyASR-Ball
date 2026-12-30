@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TinyASR识别球</string>
+    <string name="a11y_description">在输入框旁显示语音识别悬浮球，并把本地识别的文字写入当前输入框。不切换、不修改输入法。</string>
+</resources>
