@@ -171,13 +171,17 @@ jobs:
       - name: 整理 APK 输出文件
         run: |
           mkdir -p dist
-          cp "app/build/outputs/apk/release/app-release.apk" dist/TinyASR-Ball.apk
-          ls -lh dist/TinyASR-Ball.apk
+          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)"
+          if [ -z "$VERSION_NAME" ]; then echo "::error::无法从 app/build.gradle.kts 读取 versionName"; exit 1; fi
+          APK_NAME="TinyASR-Ball-${VERSION_NAME}.apk"
+          cp "app/build/outputs/apk/release/app-release.apk" "dist/${APK_NAME}"
+          echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
+          ls -lh "dist/${APK_NAME}"
 
       - name: 上传 APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TinyASR-Ball-APK
+          name: TinyASR-Ball-APK-${{ github.run_number }}
           path: dist/*.apk
           if-no-files-found: error
 
@@ -189,7 +193,7 @@ jobs:
       - name: 下载 APK
         uses: actions/download-artifact@v4
         with:
-          name: TinyASR-Ball-APK
+          name: TinyASR-Ball-APK-${{ github.run_number }}
           path: dist
 
       - name: 确定 Release 标签
