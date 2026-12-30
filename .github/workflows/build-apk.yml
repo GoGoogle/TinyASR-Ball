@@ -1,0 +1,174 @@
+name: Build TinyASR Ball APK
+
+on:
+  # 手动触发（可选择是否发布 Release）
+  workflow_dispatch:
+    inputs:
+      tinyasr_ref:
+        description: 'Telegram TinyASR（dkaraush/tinyasr）源码提交，用于编译原生库并下载对应模型'
+        required: false
+        default: 'c2e03f26442ab2e4b9e14c3919a85eede2f86d84'
+      publish_release:
+        description: '构建完成后创建 GitHub Release'
+        type: boolean
+        required: false
+        default: false
+      release_tag:
+        description: 'Release 标签名（留空则自动生成）'
+        required: false
+        default: ''
+  # 推送 v* 标签时自动发布 Release
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TINYASR_REF: ${{ github.event.inputs.tinyasr_ref || 'c2e03f26442ab2e4b9e14c3919a85eede2f86d84' }}
+  NDK_VERSION: '26.3.11579264'
+  CMAKE_VERSION: '3.22.1'
+  BUILD_TOOLS_VERSION: '35.0.0'
+  ANDROID_API_PLATFORM: 'android-35'
+  NATIVE_API: '26'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 安装 Android SDK（API 35 / Build Tools / NDK / CMake）
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager | head -1)"
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;${ANDROID_API_PLATFORM}" \
+            "build-tools;${BUILD_TOOLS_VERSION}" \
+            "ndk;${NDK_VERSION}" \
+            "cmake;${CMAKE_VERSION}"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$SDK/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "$SDK/cmake/${CMAKE_VERSION}/bin" >> "$GITHUB_PATH"
+          echo "$SDK/build-tools/${BUILD_TOOLS_VERSION}" >> "$GITHUB_PATH"
+
+      - name: 安装 Rust（用于交叉编译 TinyASR，目标 aarch64-linux-android）
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: 缓存 ARM64 原生库
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs/arm64-v8a
+          key: native-${{ env.TINYASR_REF }}-${{ hashFiles('scripts/build_native.sh', 'app/src/main/cpp/**') }}
+
+      - name: 编译 ARM64 原生库（TinyASR 运行库 + JNI 桥接）
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        env:
+          TINYASR_REF: ${{ env.TINYASR_REF }}
+          ANDROID_API: ${{ env.NATIVE_API }}
+        run: bash scripts/build_native.sh
+
+      - name: 缓存模型文件
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/tinyasr
+          key: models-${{ env.TINYASR_REF }}-${{ hashFiles('scripts/fetch_models.sh') }}
+
+      - name: 下载并内置离线模型（TinyASR zh / en-ru-uk，TinyLID，Silero VAD）
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        env:
+          TINYASR_REF: ${{ env.TINYASR_REF }}
+        run: bash scripts/fetch_models.sh
+
+      - name: 配置 Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: 准备正式签名密钥（可选，未配置则使用 debug 签名）
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "已启用正式签名"
+          else
+            echo "未配置 KEYSTORE_BASE64，使用 debug 签名（可直接安装）"
+          fi
+
+      - name: 构建 Release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --stacktrace
+
+      - name: 整理 APK 文件名
+        run: |
+          VERSION="$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/TinyASR-Ball-${VERSION}.apk"
+          ls -lh dist
+
+      - name: 上传 APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TinyASR-Ball-APK
+          path: dist/*.apk
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下载 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: TinyASR-Ball-APK
+          path: dist
+
+      - name: 确定 Release 标签
+        id: tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.release_tag }}
+        run: |
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ] && [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="$GITHUB_REF_NAME"
+          fi
+          if [ -z "$TAG" ]; then
+            TAG="build-$(date +%Y%m%d-%H%M)"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: 创建 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: TinyASR识别球 ${{ steps.tag.outputs.tag }}
+          files: dist/*.apk
+          generate_release_notes: true
