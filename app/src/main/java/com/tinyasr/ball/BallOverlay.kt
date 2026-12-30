@@ -10,6 +10,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -25,6 +27,7 @@ import kotlin.math.hypot
 class BallOverlay(
     private val context: Context,
     private val onTap: () -> Unit,
+    private val onLongPress: () -> Unit,
 ) {
     enum class State { IDLE, LOADING, LISTENING, ERROR }
 
@@ -88,12 +91,20 @@ class BallOverlay(
         PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = Gravity.TOP or Gravity.START
-        x = screenW - sizePx - (12 * density).toInt()
-        y = screenH / 3
+        x = if (Prefs.hasBallPosition(context)) Prefs.ballX(context)
+            else (screenW - sizePx) / 2
+        y = if (Prefs.hasBallPosition(context)) Prefs.ballY(context) else screenH / 3
     }
 
     private var attached = false
-    private var anchor: Rect? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var longPressed = false
+    private val longPressRunnable = Runnable {
+        if (!dragging) {
+            longPressed = true
+            onLongPress()
+        }
+    }
 
     private var downX = 0f
     private var downY = 0f
@@ -110,12 +121,17 @@ class BallOverlay(
                     startX = params.x
                     startY = params.y
                     dragging = false
+                    longPressed = false
+                    handler.postDelayed(longPressRunnable, ViewConfiguration.getLongPressTimeout().toLong())
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
-                    if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > slop) dragging = true
+                    if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > slop) {
+                        dragging = true
+                        handler.removeCallbacks(longPressRunnable)
+                    }
                     if (dragging) {
                         params.x = startX + dx.toInt()
                         params.y = startY + dy.toInt()
@@ -124,10 +140,15 @@ class BallOverlay(
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!dragging) onTap()
+                    handler.removeCallbacks(longPressRunnable)
+                    if (dragging) Prefs.setBallPosition(context, params.x, params.y)
+                    else if (!longPressed) onTap()
                     true
                 }
-                MotionEvent.ACTION_CANCEL -> true
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPressRunnable)
+                    true
+                }
                 else -> false
             }
         }
@@ -135,6 +156,7 @@ class BallOverlay(
 
     fun show() {
         if (attached) return
+        clampAndUpdate()
         runCatching { wm.addView(root, params) }.onSuccess { attached = true }
     }
 
@@ -142,20 +164,11 @@ class BallOverlay(
         if (!attached) return
         runCatching { wm.removeViewImmediate(root) }
         attached = false
-        anchor = null
     }
 
-    /**
-     * 贴近当前输入框右侧。输入框没有变化时不移动，
-     * 所以用户拖动后的位置会保留，直到切换到另一个输入框。
-     */
+    /** 显示悬浮球；位置由用户上次拖动位置或默认屏幕水平居中位置决定。 */
     fun anchorTo(bounds: Rect) {
         show()
-        if (anchor == bounds) return
-        anchor = Rect(bounds)
-        params.x = bounds.right - sizePx - (6 * density).toInt()
-        params.y = bounds.centerY() - sizePx / 2
-        clampAndUpdate()
     }
 
     fun setState(state: State) {

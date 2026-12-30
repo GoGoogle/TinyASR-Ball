@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.SystemClock
 
 private const val SAMPLE_RATE = 16000
 private const val CHUNK = 1600                 // 每次读取 100 ms 音频
@@ -71,6 +72,10 @@ class AsrEngine(
         val pending = GrowBuffer()
         val committed = StringBuilder()
         var lastPartial = ""
+        val silenceTimeoutMs = Prefs.silenceTimeout(appContext) * 1000L
+        var lastSpeechAt = 0L
+        val vadWindow = GrowBuffer()
+        var vadSinceCheck = 0
 
         // 把 TinyASR 事件转换为界面事件。词之间的空格由 join 标记决定。
         fun handle(events: List<TinyEvent>) {
@@ -102,6 +107,7 @@ class AsrEngine(
             val rec = createRecorder() ?: throw IllegalStateException("无法打开麦克风")
             recorder = rec
             rec.startRecording()
+            lastSpeechAt = SystemClock.elapsedRealtime()
             emit(AsrEvent.Listening)
 
             val raw = ShortArray(CHUNK)
@@ -113,6 +119,21 @@ class AsrEngine(
                 if (n < 0) throw IllegalStateException("录音中断（错误码 $n）")
                 if (n == 0) continue
                 for (i in 0 until n) pcm[i] = raw[i] / 32768f
+
+                if (silenceTimeoutMs > 0) {
+                    vadWindow.append(pcm, n)
+                    if (vadWindow.size > SAMPLE_RATE) vadWindow.keepLast(SAMPLE_RATE)
+                    vadSinceCheck += n
+                    if (vadSinceCheck >= SAMPLE_RATE / 2 && vadWindow.size >= SAMPLE_RATE / 2) {
+                        vadSinceCheck = 0
+                        if (m.lid.speech(vadWindow.toArray(), vadWindow.size).isNotEmpty()) {
+                            lastSpeechAt = SystemClock.elapsedRealtime()
+                        } else if (SystemClock.elapsedRealtime() - lastSpeechAt >= silenceTimeoutMs) {
+                            running = false
+                            break
+                        }
+                    }
+                }
 
                 val current = session
                 if (current != null) {

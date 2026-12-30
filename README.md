@@ -91,11 +91,11 @@
 5. 运行 `scripts/fetch_models.sh`：下载 4 个模型文件到 assets（已存在且有效的文件会跳过），并用 `gzip -t` 校验。
 6. Gradle 8.9 打包 Release APK（Java 与 Kotlin 统一为 JVM 17）。
 7. **检查 APK 内容**：确认 `assets/tinyasr/` 下 4 个模型文件和 `lib/arm64-v8a/libtinyasr_jni.so` 都在。缺任何一个，构建直接失败，并在日志里写明缺的是哪个文件。
-8. 上传 **TinyASR-Ball-APK** Artifact。
+8. 上传带本次运行编号的 Artifact，APK 文件名按 Gradle 的 `versionName` 生成，例如 `TinyASR-Ball-1.0.1.apk`。
 
 ### 3. 发布 Release
 
-- 推送 `v*` 标签（例如 `git tag v1.0.0 && git push origin v1.0.0`）会自动创建 Release 并附带 APK。
+- 推送 `v*` 标签（例如 `git tag v1.0.1 && git push origin v1.0.1`）会自动创建 Release 并附带 APK。
 - 或在手动触发时勾选 `publish_release`。
 
 ### 4. 正式签名（可选）
@@ -170,3 +170,12 @@ gradle :app:assembleRelease      # 构建前会自动下载缺失的模型
 应用会将模型复制到自身私有目录并优先使用导入版本，原始文件不会被修改。导入前会检查文件完整性及 TZF 模型头。更新模型时重新选择包含新模型的目录即可；点击「恢复使用内置模型」可切回 APK 内置版本。模型在下一次启动识别时生效。请使用与当前 TinyASR 原生运行库兼容的模型文件版本。
 
 GitHub Actions 的模型校验现同时接受原始模型文件和 `.gz` 压缩模型文件，避免仅因 APK 内模型条目采用不同文件名形式而误报缺失。
+
+
+## 1.0.1 更新
+
+- 悬浮球首次显示时默认位于屏幕水平居中位置。
+- 用户拖动悬浮球后自动保存坐标，下次显示时恢复；屏幕尺寸变化时自动限制在可见范围内。
+- 设置页新增静音自动停止选项，默认 10 秒，可选关闭、5、10、15、30 秒；使用 TinyLID/Silero VAD 判断语音活动。
+- 长按悬浮球可直接打开设置界面。
+- Android 版本号更新为 versionCode 2、versionName 1.0.1；GitHub Actions 输出文件名为 `TinyASR-Ball-1.0.1.apk`，后续发布需同步递增 versionCode 和 versionName。

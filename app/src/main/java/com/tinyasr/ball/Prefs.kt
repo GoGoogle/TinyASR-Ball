@@ -7,6 +7,10 @@ object Prefs {
     private const val FILE = "tinyasr_prefs"
     private const val KEY_PRIORITY = "lang_priority"   // "zh"（默认）或 "en"
     private const val KEY_BALL_ENABLED = "ball_enabled"
+    private const val KEY_BALL_X = "ball_x"
+    private const val KEY_BALL_Y = "ball_y"
+    private const val KEY_BALL_POSITION_SET = "ball_position_set"
+    private const val KEY_SILENCE_TIMEOUT = "silence_timeout_seconds"
 
     private fun sp(context: Context) =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -22,5 +26,27 @@ object Prefs {
 
     fun setBallEnabled(context: Context, enabled: Boolean) {
         sp(context).edit().putBoolean(KEY_BALL_ENABLED, enabled).apply()
+    }
+
+    fun hasBallPosition(context: Context): Boolean =
+        sp(context).getBoolean(KEY_BALL_POSITION_SET, false)
+
+    fun ballX(context: Context): Int = sp(context).getInt(KEY_BALL_X, 0)
+    fun ballY(context: Context): Int = sp(context).getInt(KEY_BALL_Y, 0)
+
+    fun setBallPosition(context: Context, x: Int, y: Int) {
+        sp(context).edit()
+            .putInt(KEY_BALL_X, x)
+            .putInt(KEY_BALL_Y, y)
+            .putBoolean(KEY_BALL_POSITION_SET, true)
+            .apply()
+    }
+
+    /** 0 表示关闭自动停止。 */
+    fun silenceTimeout(context: Context): Int =
+        sp(context).getInt(KEY_SILENCE_TIMEOUT, 10)
+
+    fun setSilenceTimeout(context: Context, seconds: Int) {
+        sp(context).edit().putInt(KEY_SILENCE_TIMEOUT, seconds.coerceIn(0, 60)).apply()
     }
 }

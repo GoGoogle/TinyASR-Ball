@@ -206,13 +206,17 @@ class MainActivity : ComponentActivity() {
         content.addView(ballSwitch)
         content.addView(
             text(
-                "悬浮球只在有文字输入框获得焦点时出现，并自动贴在输入框右侧；可以拖动到其它位置。" +
-                    "悬浮球不会抢走输入框焦点，也不会切换或修改你正在使用的输入法。",
+                "悬浮球首次显示时位于屏幕水平中间；拖动后会记住位置，下次显示时恢复。" +
+                    "单击开始/停止识别，长按进入本设置界面。悬浮球不会抢走输入框焦点，也不会切换或修改你正在使用的输入法。",
                 13f,
             ),
         )
 
-        content.addView(section("四、模型"))
+        content.addView(section("四、静音自动停止"))
+        content.addView(text("识别过程中，连续检测不到语音达到设定时长后自动停止。设置为关闭则不自动停止。", 13f))
+        content.addView(buildSilenceTimeoutGroup())
+
+        content.addView(section("五、模型"))
         modelStatus = text("", 13f)
         content.addView(modelStatus)
         content.addView(button("选择本地模型文件夹") { modelFolderLauncher.launch(null) })
@@ -244,6 +248,28 @@ class MainActivity : ComponentActivity() {
         group.check(if (Prefs.langPriority(this) == "en") en.id else zh.id)
         group.setOnCheckedChangeListener { _, id ->
             Prefs.setLangPriority(this, if (id == en.id) "en" else "zh")
+        }
+        return group
+    }
+
+    private fun buildSilenceTimeoutGroup(): RadioGroup {
+        val options = listOf(0 to "关闭", 5 to "5秒", 10 to "10秒", 15 to "15秒", 30 to "30秒")
+        val buttons = options.map { (seconds, label) ->
+            RadioButton(this).apply {
+                text = label
+                tag = seconds
+                id = View.generateViewId()
+            }
+        }
+        val group = RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
+            buttons.forEach { addView(it) }
+        }
+        val selected = buttons.firstOrNull { (it.tag as Int) == Prefs.silenceTimeout(this) } ?: buttons[0]
+        group.check(selected.id)
+        group.setOnCheckedChangeListener { _, checkedId ->
+            val seconds = buttons.firstOrNull { it.id == checkedId }?.tag as? Int ?: 0
+            Prefs.setSilenceTimeout(this, seconds)
         }
         return group
     }

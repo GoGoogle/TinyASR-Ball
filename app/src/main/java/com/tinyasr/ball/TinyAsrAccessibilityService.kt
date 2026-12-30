@@ -25,7 +25,13 @@ class TinyAsrAccessibilityService : AccessibilityService(), AsrBus.Listener {
             stopSession()
             Toast.makeText(this, reason, Toast.LENGTH_SHORT).show()
         }
-        ball = BallOverlay(this) { onBallTap() }
+        ball = BallOverlay(
+            this,
+            onTap = { onBallTap() },
+            onLongPress = {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            },
+        )
         AsrBus.listener = this
         refreshBall()
     }
