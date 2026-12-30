@@ -1,3 +1,5 @@
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -82,7 +84,7 @@ val fetchTinyAsrModels by tasks.registering {
             if (out.isFile && out.length() > 0L) continue
             logger.lifecycle("下载模型 $name ...")
             val tmp = File(tinyAsrAssets, "$name.part")
-            java.net.URL("https://raw.githubusercontent.com/dkaraush/tinyasr/$tinyAsrRef/models/$name")
+            URL("https://raw.githubusercontent.com/dkaraush/tinyasr/$tinyAsrRef/models/$name")
                 .openStream()
                 .use { input -> tmp.outputStream().use { input.copyTo(it) } }
             if (!tmp.renameTo(out)) throw GradleException("无法写入模型文件：$name")
