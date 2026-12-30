@@ -114,12 +114,14 @@ jobs:
       - name: 校验模型文件与原生库（打包前）
         run: |
           status=0
-          for f in zh.tzf.gz en-ru-uk.tzf.gz tinylid.bin.gz silero_vad.onnx.gz; do
-            p="app/src/main/assets/tinyasr/$f"
-            if [ ! -s "$p" ]; then
-              echo "::error::缺少模型文件 $p"; status=1; continue
+          for base in zh.tzf en-ru-uk.tzf tinylid.bin silero_vad.onnx; do
+            raw="app/src/main/assets/tinyasr/$base"
+            gz="$raw.gz"
+            if [ -s "$gz" ]; then
+              gzip -t "$gz" || { echo "::error::模型文件损坏 $gz"; status=1; }
+            elif [ ! -s "$raw" ]; then
+              echo "::error::缺少模型文件 $raw 或 $gz"; status=1
             fi
-            gzip -t "$p" || { echo "::error::模型文件损坏 $p"; status=1; }
           done
           [ -f app/src/main/jniLibs/arm64-v8a/libtinyasr_jni.so ] || { echo "::error::缺少 libtinyasr_jni.so"; status=1; }
           ls -lh app/src/main/assets/tinyasr app/src/main/jniLibs/arm64-v8a || true
@@ -154,9 +156,9 @@ jobs:
           APK="app/build/outputs/apk/release/app-release.apk"
           LIST="$(unzip -Z1 "$APK")"
           status=0
-          for f in zh.tzf.gz en-ru-uk.tzf.gz tinylid.bin.gz silero_vad.onnx.gz; do
-            if ! grep -qx "assets/tinyasr/$f" <<< "$LIST"; then
-              echo "::error::APK 缺少 assets/tinyasr/$f"; status=1
+          for base in zh.tzf en-ru-uk.tzf tinylid.bin silero_vad.onnx; do
+            if ! grep -qxE "assets/tinyasr/${base}(\.gz)?" <<< "$LIST"; then
+              echo "::error::APK 缺少 assets/tinyasr/${base}（或 ${base}.gz）"; status=1
             fi
           done
           if ! grep -qx "lib/arm64-v8a/libtinyasr_jni.so" <<< "$LIST"; then
@@ -165,6 +167,12 @@ jobs:
           echo "APK 内相关条目："
           grep -E "^(assets/tinyasr|lib/)" <<< "$LIST" || true
           exit $status
+
+      - name: 整理 APK 输出文件
+        run: |
+          mkdir -p dist
+          cp "app/build/outputs/apk/release/app-release.apk" dist/TinyASR-Ball.apk
+          ls -lh dist/TinyASR-Ball.apk
 
       - name: 上传 APK Artifact
         uses: actions/upload-artifact@v4
