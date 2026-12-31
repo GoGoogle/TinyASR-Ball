@@ -28,6 +28,7 @@ class TinyAsrAccessibilityService : AccessibilityService(), AsrBus.Listener {
         ball = BallOverlay(
             this,
             onTap = { onBallTap() },
+            onDoubleTap = { onBallDoubleTap() },
             onLongPress = {
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             },
@@ -80,6 +81,14 @@ class TinyAsrAccessibilityService : AccessibilityService(), AsrBus.Listener {
         } else if (!sessionActive) {
             b.hide()
         }
+    }
+
+    private fun onBallDoubleTap() {
+        val next = if (Prefs.langPriority(this) == "zh") "en" else "zh"
+        Prefs.setLangPriority(this, next)
+        val label = if (next == "zh") "中文优先" else "英文优先"
+        val suffix = if (sessionActive) "，下次识别生效" else ""
+        Toast.makeText(this, "已切换为$label$suffix", Toast.LENGTH_SHORT).show()
     }
 
     private fun onBallTap() {

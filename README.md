@@ -1,106 +1,129 @@
 # TinyASR识别球
 
-本地离线语音识别的 Android 悬浮球输入工具。在任意应用的文字输入框旁点击悬浮球，说话即可把识别文字直接写入输入框。
+> **AI 项目声明**：本项目是一个 AI 项目。项目代码、工作流和文档主要由 AI 根据需求生成、修改和维护；人类主要负责提出设计及使用需求，以及上传代码等必要的手工工作。AI 生成不等于已通过所有 Android 设备的实机验证，发布前仍应以 GitHub Actions 构建结果和实际安装体验为准。
 
-识别引擎是 Telegram 开源的 **[TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)**（运行库：[dkaraush/tinyasr](https://github.com/dkaraush/tinyasr)），语种判断使用同一项目的 **TinyLID**。
+本项目是 Android 本地离线语音识别悬浮球。用户在任意应用的文字输入框附近操作悬浮球，说话后识别文本会写入当前输入框；不替换、不修改用户正在使用的输入法。
 
-- **纯离线**：模型内置在 APK 中，识别过程不联网。
-- **中英自动识别**：TinyLID 比较中文与英文的概率，选择对应的识别包（zh 或 en-ru-uk）。
-- **优先级可配置**：默认中文优先。两种语言概率接近，或语音太短、判断不出时，使用优先语言。
-- **边说边出字**：临时文字实时显示在输入框中；TinyASR 确定的词会固定下来，不再改变。
-- **不影响输入法**：悬浮球不抢输入框焦点，文字通过无障碍接口写入，不切换、不修改你正在使用的输入法。
-- **目标平台**：Android 8.0+（API 26+），仅 ARM64（arm64-v8a）真机。
+- **离线识别**：识别过程在手机本机运行，不上传录音。
+- **中英自动识别**：TinyLID 判断中文或英文，再选择对应 TinyASR 模型。
+- **优先语言可切换**：中文优先 / 英文优先；双击悬浮球即可切换。
+- **流式输入**：临时识别文字实时更新，确认文字后固定写入输入框。
+- **本地模型更新**：可从设备文件夹导入四个模型文件，不必为更新模型重新编译 APK。
+- **平台**：Android 8.0+（API 26+），当前仅支持 ARM64（`arm64-v8a`）设备。
 
-## 一、使用方法
+## 一、安装与首次设置
 
-1. 安装 APK，打开“TinyASR识别球”。应用会依次请求：
-   - **麦克风**：系统弹窗，点击“允许”。
-   - **显示在其他应用上层**：跳转到设置页，开启权限。
-   - **无障碍服务**：跳转到无障碍设置，开启“TinyASR识别球”。
-2. 三项都显示 ✅ 后，打开任意应用，点击一个文字输入框。
-3. 输入框旁出现蓝色悬浮球。点击开始说话（球变红，并显示当前语种“中”或“EN”），再点击一次结束。
-4. 悬浮球可以拖动。切换到另一个输入框时，它会自动贴到新输入框旁边。
+1. 从 GitHub Actions Artifact 或 GitHub Releases 下载 `TinyASR-Ball-x.y.z.apk` 并安装。
+2. 首次打开应用，按页面提示授予以下权限：
+   - 麦克风：录制待识别语音。
+   - 显示在其他应用上层：显示悬浮球。
+   - 无障碍服务：检测当前输入框并把识别文字写入输入框。
+   - Android 13+ 通知权限：显示识别中的前台服务通知；拒绝通知权限不代表录音权限被授予。
+3. Android 13+ 侧载应用如果提示“受限制的设置”，进入系统设置 → 应用 → TinyASR识别球 → 右上角菜单 → **允许受限制的设置**，再返回无障碍服务页开启服务。
+4. 回到应用首页，确认麦克风、悬浮窗和无障碍服务状态均已授权。
+5. 打开任意应用，点选可编辑的文字输入框，悬浮球应出现在屏幕上。
 
-首次启动需要把模型从 APK 解压到应用目录，约需几十秒，期间悬浮球为橙色。
+## 二、悬浮球操作
 
-## 二、权限说明
+| 操作 | 功能 |
+|---|---|
+| 单击 | 开始识别；识别过程中再次单击则停止并提交最后一段文字。单击事件会等待系统双击识别时间，以区分单击和双击。 |
+| 双击 | 在“中文优先”和“英文优先”之间切换。弹出提示显示当前优先语言；新优先级用于下一次识别，不会中途切换正在运行的识别会话。 |
+| 长按 | 直接打开悬浮球设置界面。 |
+| 拖动 | 移动悬浮球；松手后自动保存坐标，下次显示时恢复。首次使用默认水平居中。 |
 
-| 权限 | 用途 | 未授权时 |
+悬浮球不会获取输入焦点。识别文字通过无障碍服务写入当前输入框，因此不会切换或修改正在使用的输入法。切换到另一个输入框时，当前识别会停止，以避免把文字写入错误位置。
+
+## 三、应用设置
+
+### 1. 中英识别优先级
+
+在设置页选择“中文优先”或“英文优先”。TinyLID 仍会先判断语音语言；当语言概率接近、语音太短或无法判断时，才使用优先语言。双击悬浮球也可以快速切换此选项。
+
+### 2. 悬浮球启用与位置
+
+设置页可以启用或禁用悬浮球。首次显示时水平居中；用户拖动后保存屏幕坐标，后续显示会恢复上次位置，并在屏幕尺寸变化时限制在可见范围内。
+
+### 3. 静音自动停止
+
+设置页提供以下选项：
+
+- 关闭
+- 5 秒
+- 10 秒（默认）
+- 15 秒
+- 30 秒
+
+识别过程中，Silero VAD 持续检测语音活动；达到设定静音时长后自动停止识别。它判断的是语音活动，不是简单地判断麦克风是否有电平或环境中是否存在任意声音。建议在嘈杂环境中适当延长时间或关闭自动停止。
+
+### 4. 导入或更新本地模型
+
+将同一兼容版本的以下四个模型文件放在同一个文件夹中：
+
+```text
+zh.tzf              或 zh.tzf.gz
+en-ru-uk.tzf        或 en-ru-uk.tzf.gz
+tinylid.bin         或 tinylid.bin.gz
+silero_vad.onnx     或 silero_vad.onnx.gz
+```
+
+在应用设置页选择“选择本地模型文件夹”，授予文件读取权限后导入。应用会将文件复制到自身私有目录并优先使用导入版本，不会修改原文件。更新时重新选择包含新模型的目录即可。选择“恢复使用内置模型”可清除导入模型并切回 APK 内置版本。导入模型必须与当前 TinyASR 原生运行库兼容；建议先停止识别再更新模型。
+
+## 四、权限与隐私说明
+
+| 权限 | 用途 | 未授权影响 |
 |---|---|---|
-| 麦克风 `RECORD_AUDIO` | 录音，全程在本机处理 | 启动时自动请求；点击悬浮球时也会拉起应用请求 |
-| 显示在其他应用上层 `SYSTEM_ALERT_WINDOW` | 显示悬浮球 | 启动时自动打开设置页 |
-| 无障碍服务 `BIND_ACCESSIBILITY_SERVICE` | 获取输入框位置，写入识别文字 | 启动时自动打开无障碍设置页 |
-| 通知（Android 13+） | 前台服务通知，可从通知栏停止识别 | 启动时请求，拒绝不影响识别 |
+| `RECORD_AUDIO` | 本地录音 | 无法开始识别 |
+| `SYSTEM_ALERT_WINDOW` | 显示悬浮球 | 无法在其他应用上显示悬浮球 |
+| 无障碍服务 | 识别输入框位置并写入文本 | 无法自动定位输入框或注入文字 |
+| `POST_NOTIFICATIONS`（Android 13+） | 显示前台服务通知 | 通知展示受限；不替代麦克风权限 |
 
-> **侧载 APK 的常见问题**：Android 13 及以上会限制非应用商店安装的 APK 开启无障碍服务。如果开关提示“受限制的设置”，请进入 设置 → 应用 → TinyASR识别球 → 右上角菜单 → **允许受限制的设置**，然后再开启无障碍服务。应用首页也有这个按钮。
+识别过程使用本机麦克风和本地模型，不需要联网。联网仅用于 GitHub Actions 构建时获取上游源码/模型，或用户主动更新应用/模型。无障碍服务仅用于识别当前可编辑控件和写入识别结果。
 
-## 三、工作原理
+## 五、GitHub 自动检查与自动发布
 
-```
-点击悬浮球
-   │
-   ▼
-无障碍服务读取当前输入框（光标前后的原有文字、光标位置）
-   │
-   ▼
-前台服务 AsrService：麦克风 16 kHz 录音
-   │
-   ├─ 缓存音频，每 0.5 秒用 TinyLID 判断语种
-   │     · Silero VAD 取出语音片段（至少 1 秒）
-   │     · 计算 zh / en / 其它语言的概率
-   │     · LanguageChooser：按优先语言裁决
-   │
-   ▼
-对应语言的 TinyASR 会话（zh-Hans 或 en）
-   │
-   ├─ partial（临时词）→ 实时替换输入框中尚未确定的文字
-   └─ commit（确定词）  → 追加到输入框，不再改变
-```
+项目包含两个工作流：
 
-关键源码：
+- `.github/workflows/check-upstream.yml`：每天 **21:00 UTC** 自动检查上游。
+- `.github/workflows/build-apk.yml`：编译 APK，并在自动上游更新时创建 GitHub Release。
 
-- `app/src/main/cpp/tinyasr_jni.cpp`：JNI 桥接，调用 `tinyasr.h` / `tinylid.h`
-- `TinyAsrNative.kt`：Kotlin 包装类与事件解析
-- `LanguageChooser.kt`：中英语种裁决（优先级）
-- `AsrEngine.kt`：录音、语种判断、流式识别（后台线程）
-- `TextInjector.kt`：通过 `ACTION_SET_TEXT` 写入输入框
-- `BallOverlay.kt`：悬浮球（`TYPE_APPLICATION_OVERLAY` + `FLAG_NOT_FOCUSABLE`）
-- `TinyAsrAccessibilityService.kt`：焦点监听、悬浮球定位、事件分发
-- `ModelHub.kt`：模型解压与加载
+上游分别检查：
 
-## 四、GitHub 自动构建
+- 模型仓库：[TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)
+- Rust/C API 运行库：[dkaraush/tinyasr](https://github.com/dkaraush/tinyasr)
 
-### 1. 上传代码
+发现任一上游仓库有新提交时，检查工作流会更新 `.github/upstream-versions.json`，自动递增 Android `versionCode` 和 `versionName` 的补丁版本（例如 `1.0.2` → `1.0.3`），提交更新后通过 `workflow_call` 启动 `build-apk.yml`。构建成功后创建对应 `v1.0.3` 标签的 GitHub Release，并附上 `TinyASR-Ball-1.0.3.apk`。若上游没有更新，不会触发编译或发布。若构建失败，待处理的上游版本会保留，下一次定时检查会使用同一个应用版本重试，不会反复递增版本号。
 
-解压 ZIP 后，把全部文件推送到你的 GitHub 仓库。
+### 启用与手动运行
 
-### 2. 手动触发构建
+1. 将本项目全部文件（包括隐藏的 `.github` 目录）上传到 GitHub 仓库默认分支。
+2. 在仓库 Settings → Actions → General → Workflow permissions 中，允许 Actions 读写仓库内容（Read and write permissions），以便检查工作流提交版本号和上游锁定文件。
+3. 确认 Actions 未被禁用。GitHub 定时任务使用 UTC 时间，`0 21 * * *` 即每天 UTC 21:00（北京时间次日 05:00）。GitHub 可能在高负载时延迟定时任务。
+4. 可在 Actions → **Check TinyASR upstream** → Run workflow 手动执行上游检查。
+5. 可在 Actions → **Build TinyASR Ball APK** → Run workflow 手动编译。手动构建默认不创建 Release；需要发布时勾选 `publish_release`，工作流会自动递增版本号并推送版本提交。`release_tag` 留空时自动使用 `v版本号`，也可以手动填写标签。
+6. 如果通过 Git 标签触发发布（`v*`），请先在 `app/build.gradle.kts` 中同时递增 `versionName` 和 `versionCode`，再推送标签，确保 APK 版本号与标签一致。
 
-进入 **Actions → Build TinyASR Ball APK → Run workflow**，可选项：
+自动上游更新构建会调用 `build-apk.yml` 的可复用工作流入口，不需要额外配置 Personal Access Token。若仓库启用了保护默认分支的规则，需允许 Actions bot 更新版本文件，或调整规则，否则自动版本提交会失败。
 
-- `tinyasr_ref`：TinyASR 源码提交，默认固定为已验证的提交（同时用于下载对应模型）。
-- `publish_release`：是否创建 GitHub Release（默认否）。
-- `release_tag`：Release 标签名，留空则自动生成。
+### 构建流程与产物
 
-构建流程：
+构建工作流执行以下步骤：
 
-1. 安装 JDK 17。
-2. 安装 Android SDK 组件：`platforms;android-35`、`build-tools;35.0.0`、`ndk;26.3.11579264`、`cmake;3.22.1`。
-3. 安装 Rust，添加 `aarch64-linux-android` 目标。
-4. 若原生库不存在（缓存未命中），运行 `scripts/build_native.sh`：用 Rust 交叉编译 TinyASR 运行库（`--features c-api`），再用 CMake 编译 JNI 桥接库 `libtinyasr_jni.so`。
-5. 运行 `scripts/fetch_models.sh`：下载 4 个模型文件到 assets（已存在且有效的文件会跳过），并用 `gzip -t` 校验。
-6. Gradle 8.9 打包 Release APK（Java 与 Kotlin 统一为 JVM 17）。
-7. **检查 APK 内容**：确认 `assets/tinyasr/` 下 4 个模型文件和 `lib/arm64-v8a/libtinyasr_jni.so` 都在。缺任何一个，构建直接失败，并在日志里写明缺的是哪个文件。
-8. 上传带本次运行编号的 Artifact，APK 文件名按 Gradle 的 `versionName` 生成，例如 `TinyASR-Ball-1.0.1.apk`。
+1. 设置 JDK 17、Android SDK API 35、Build Tools 35.0.0、NDK 26.3.11579264、CMake 3.22.1。
+2. 安装 Rust 与 `aarch64-linux-android` 目标。
+3. 按指定的 GitHub 上游提交编译 TinyASR ARM64 原生库和 JNI 桥接库。
+4. 按指定 Hugging Face 模型提交下载四个模型文件。
+5. 检查模型压缩完整性、APK 内模型条目和 `lib/arm64-v8a/libtinyasr_jni.so`。
+6. 编译 Release APK，按 Gradle 的版本号命名。
+7. 上传 Actions Artifact；自动上游更新时额外创建 GitHub Release。
 
-### 3. 发布 Release
+APK 命名格式：`TinyASR-Ball-版本号.apk`。每次自动发布都会递增 `versionCode` 和补丁版本号，保证新版本可被 Android 识别为升级版本。
 
-- 推送 `v*` 标签（例如 `git tag v1.0.1 && git push origin v1.0.1`）会自动创建 Release 并附带 APK。
-- 或在手动触发时勾选 `publish_release`。
+### 正式签名（强烈建议）
 
-### 4. 正式签名（可选）
+为保证以后可以直接覆盖安装升级，所有发布版本必须使用同一份正式签名密钥。未配置时工作流使用 Debug 密钥；Debug 密钥不应作为长期正式发布方案，且不同仓库/构建环境可能无法保持一致。
 
-默认使用 debug 密钥签名，APK 可以直接安装。如果希望以后升级时签名一致，可以生成密钥并在仓库 Settings → Secrets 中配置：
+在仓库 Settings → Secrets and variables → Actions 中配置：
 
 | Secret | 内容 |
 |---|---|
@@ -109,73 +132,64 @@
 | `KEY_ALIAS` | 密钥别名 |
 | `KEY_PASSWORD` | 密钥密码 |
 
-生成密钥示例：`keytool -genkeypair -v -keystore release.jks -alias tinyasr -keyalg RSA -keysize 2048 -validity 10000`
+生成密钥示例：
 
-## 五、模型与授权
+```bash
+keytool -genkeypair -v -keystore release.jks -alias tinyasr -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 release.jks
+```
 
-| 用途 | 文件（TinyASR 仓库 `models/`） | 说明 |
-|---|---|---|
-| 中文识别 | `zh.tzf.gz`（约 37 MB） | 包含 zh-Hans、zh-Hant，本应用使用 zh-Hans |
-| 英文识别 | `en-ru-uk.tzf.gz`（约 33 MB） | 英文、俄语、乌克兰语 |
-| 语种判断 | `tinylid.bin.gz`（约 4 MB） | TinyLID，78 种语言 |
-| 语音检测 | `silero_vad.onnx.gz`（约 2 MB） | Silero VAD（MIT） |
-
-模型由 `scripts/fetch_models.sh` 下载到 `app/src/main/assets/tinyasr/`，首次启动时解压到应用私有目录（TinyASR 需要读取未压缩的 `.tzf` 文件）。
-
-**授权注意**：TinyASR 库与模型采用 **GPL-3.0-or-later** 许可，并附加了面向应用商店的例外条款（见上游 LICENSE-EXCEPTION.md）。分发包含这些组件的应用时，需要按 GPL 要求开放应用源码。本仓库应当以 GPL-3.0 兼容的许可证公开，并保留上游的版权与许可声明。模型训练数据主要来自 YODAS v3（CC BY 3.0）。
+妥善备份密钥库及密码。丢失密钥后，使用该密钥签名的应用将无法通过普通 APK 安装方式升级。
 
 ## 六、本地编译（可选）
 
-需要 Linux 或 macOS，JDK 17，Android SDK（API 35、Build Tools 35.0.0），NDK 26.3.11579264，CMake 3.22.1，以及 Rust（含 `aarch64-linux-android` 目标）。
+需要 Linux 或 macOS、JDK 17、Android SDK（API 35、Build Tools 35.0.0）、NDK 26.3.11579264、CMake 3.22.1，以及 Rust（含 `aarch64-linux-android` 目标）。
 
 ```bash
-export ANDROID_NDK=$ANDROID_SDK_ROOT/ndk/26.3.11579264
-bash scripts/build_native.sh     # 编译 libtinyasr.a 与 libtinyasr_jni.so（只需一次）
-gradle :app:assembleRelease      # 构建前会自动下载缺失的模型
+export ANDROID_NDK="$ANDROID_SDK_ROOT/ndk/26.3.11579264"
+export TINYASR_REF="ded454f"  # GitHub 运行库提交
+export HF_MODEL_REF="0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"  # Hugging Face 模型提交
+bash scripts/build_native.sh
+gradle :app:assembleRelease
 ```
 
-模型下载已集成到 Gradle 构建中（任务 `fetchTinyAsrModels`，文件已存在则跳过）。原生库没有编译时，构建会失败并提示运行 `scripts/build_native.sh`，这样不会生成一个缺少识别能力的 APK。
+模型下载会在 Gradle 构建时自动执行。也可以单独运行 `bash scripts/fetch_models.sh`。本地编译产物位于 `app/build/outputs/apk/release/`。
 
-## 七、常见问题
+## 七、项目结构
 
-- **点击输入框后没有悬浮球**：确认三项权限都已授权，并且“启用悬浮球”开关已打开。部分全屏游戏或特殊窗口不会显示。
-- **提示“当前应用不支持写入文字”**：该应用的输入控件不支持无障碍写入（部分自绘输入框、游戏内输入框）。
-- **识别中手动修改了输入框**：为避免覆盖你的输入，识别会自动停止，重新点击悬浮球即可继续。
-- **提示“缺少模型”**：说明 APK 中没有内置模型。常见原因是构建时没有下载模型（本地编译没有运行脚本，或 CI 日志里 “检查 APK 内容” 步骤失败）。主界面会列出 APK 中实际找到了哪些文件。
-- **首次启动慢**：需要解压模型并加载；之后模型常驻内存，启动快很多。
-- **识别不准**：这是一个小模型，安静环境、离麦克风近、语速适中效果最好。
+- `app/src/main/java/com/tinyasr/ball/BallOverlay.kt`：悬浮球、单击/双击/长按、拖动和位置保存。
+- `TinyAsrAccessibilityService.kt`：焦点监听、悬浮球定位、事件分发和文本写入协调。
+- `AsrEngine.kt`：录音、TinyLID 语种判断、流式识别和静音自动停止。
+- `LanguageChooser.kt`：中英语种优先级裁决。
+- `TextInjector.kt`：通过无障碍接口将识别文本写入输入框。
+- `ModelHub.kt`：内置模型解压、本地模型导入与模型加载。
+- `Prefs.kt`：用户选项及悬浮球坐标持久化。
+- `app/src/main/cpp/tinyasr_jni.cpp`：JNI 桥接。
+- `scripts/build_native.sh`：交叉编译 ARM64 原生运行库。
+- `scripts/fetch_models.sh`：下载并校验 Hugging Face 模型。
+- `.github/workflows/check-upstream.yml`：上游定时检查、自动递增版本。
+- `.github/workflows/build-apk.yml`：APK 编译、校验、Artifact 上传与 Release 发布。
 
-## 八、已知限制
+## 八、常见问题
 
-- 一次点击只判断一次语种。同一次识别中途切换语言，不会自动切换模型。
-- 临时文字是普通文字，没有输入法的“组合态”下划线。
-- 悬浮球可能遮住软键盘上的按键，可以拖动到其它位置。
-- 部分应用（某些 WebView、Flutter 自绘输入框）对无障碍写入支持不完整。
-- 当前版本没有启用标点与段落的后处理（tinypar），段落不会自动分行。
+- **悬浮球不显示**：检查悬浮窗权限、无障碍服务和“启用悬浮球”开关；部分全屏游戏或特殊窗口可能不支持。
+- **无法写入文字**：部分自绘输入框、游戏输入框或特殊 WebView 不支持无障碍 `ACTION_SET_TEXT`。
+- **识别中修改输入框后停止**：这是保护机制，避免覆盖用户手动输入。
+- **提示缺少模型**：确认使用的是完整构建产物，并检查 Actions 中模型下载和 APK 内容校验步骤。
+- **首次启动较慢**：首次使用会把 APK 内压缩模型解压到应用私有目录；后续启动无需重复解压。
+- **自动停止过早**：增大静音时长或关闭自动停止；嘈杂环境可能影响 VAD 判断。
+- **双击被当成单击**：双击需在系统双击时间内完成；单击响应会有短暂延迟，这是为了区分双击手势。
+- **升级时提示签名冲突**：新旧 APK 使用的签名密钥不同。请用相同正式密钥构建所有后续版本；如旧版使用临时 Debug 密钥，需先卸载旧版（应用私有设置和导入模型也会被清除）。
 
-## 许可
+## 九、已知限制与后续优化建议
 
-本项目的组件包括 TinyASR（GPL-3.0-or-later）、Silero VAD（MIT）等，详见上文“模型与授权”。
+- 双击切换优先语言只影响下一次识别；当前正在进行的识别不会热切换模型。
+- 当前上游检查以两个仓库的最新提交为依据；README、许可证等非模型/非运行库文件的提交也可能触发一次构建。后续可进一步改为逐个比较模型文件哈希和运行库源码目录变更，减少无效构建。
+- 当前支持中文和英文优先识别；TinyASR 模型可能包含更多语言，但应用侧尚未提供完整语言选择界面。
+- 临时识别文本是普通文本替换，不是输入法组合态文字；某些输入框可能出现光标/选择状态限制。
+- 目前只构建 ARM64 APK，不支持 x86/x86_64 Android 模拟器及 32 位 ARM 设备。
+- 建议后续增加：悬浮球透明度/大小/贴边吸附；可选识别语言和中英混合策略；录音音量/VAD 状态提示；模型文件 SHA-256 校验与导入前兼容性清单；构建失败自动保留上游锁定版本并提供重试；发布前真机回归测试清单。
 
+## 十、许可
 
-## 手动导入 / 更新本地模型
-
-应用设置页的「四、模型」区域新增了「选择本地模型文件夹」功能。将同一版本的以下四个模型文件放在一个目录中，然后选择该目录：
-
-- `zh.tzf`（也接受 `zh.tzf.gz`）
-- `en-ru-uk.tzf`（也接受 `en-ru-uk.tzf.gz`）
-- `tinylid.bin`（也接受 `tinylid.bin.gz`）
-- `silero_vad.onnx`（也接受 `silero_vad.onnx.gz`）
-
-应用会将模型复制到自身私有目录并优先使用导入版本，原始文件不会被修改。导入前会检查文件完整性及 TZF 模型头。更新模型时重新选择包含新模型的目录即可；点击「恢复使用内置模型」可切回 APK 内置版本。模型在下一次启动识别时生效。请使用与当前 TinyASR 原生运行库兼容的模型文件版本。
-
-GitHub Actions 的模型校验现同时接受原始模型文件和 `.gz` 压缩模型文件，避免仅因 APK 内模型条目采用不同文件名形式而误报缺失。
-
-
-## 1.0.1 更新
-
-- 悬浮球首次显示时默认位于屏幕水平居中位置。
-- 用户拖动悬浮球后自动保存坐标，下次显示时恢复；屏幕尺寸变化时自动限制在可见范围内。
-- 设置页新增静音自动停止选项，默认 10 秒，可选关闭、5、10、15、30 秒；使用 TinyLID/Silero VAD 判断语音活动。
-- 长按悬浮球可直接打开设置界面。
-- Android 版本号更新为 versionCode 2、versionName 1.0.1；GitHub Actions 输出文件名为 `TinyASR-Ball-1.0.1.apk`，后续发布需同步递增 versionCode 和 versionName。
+请分别遵守本项目代码、TinyASR 运行库、模型及 Silero VAD 的上游许可证和版权声明。上游仓库的许可证可能随时间变化；分发前应以对应提交中的 LICENSE 文件及模型仓库许可证为准，并保留必要声明。

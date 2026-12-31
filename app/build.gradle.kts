@@ -17,8 +17,8 @@ android {
         applicationId = "com.tinyasr.ball"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
 
         // 只支持 ARM64 真机（TinyASR 原生库只编译了 arm64-v8a）
         ndk {
@@ -71,25 +71,29 @@ dependencies {
 
 // ---------------- TinyASR 模型与原生库 ----------------
 // 构建前自动把模型补齐到 assets（已存在且非空的文件会跳过），不依赖 CI 缓存或手动运行脚本。
-val tinyAsrRef: String = System.getenv("TINYASR_REF") ?: "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+val hfModelRef: String = System.getenv("HF_MODEL_REF") ?: "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
 val tinyAsrModelFiles = listOf("zh.tzf.gz", "en-ru-uk.tzf.gz", "tinylid.bin.gz", "silero_vad.onnx.gz")
 val tinyAsrAssets = file("src/main/assets/tinyasr")
+val tinyAsrModelRefStamp = file("$buildDir/tinyasr-model-ref.txt")
 
 val fetchTinyAsrModels by tasks.registering {
     group = "tinyasr"
-    description = "下载 TinyASR 模型到 assets（已存在且非空的文件跳过）"
+    description = "从 Hugging Face 下载 TinyASR 模型到 assets（已存在且非空的文件跳过）"
     doLast {
         tinyAsrAssets.mkdirs()
+        val sameRef = tinyAsrModelRefStamp.isFile && tinyAsrModelRefStamp.readText().trim() == hfModelRef
         for (name in tinyAsrModelFiles) {
             val out = File(tinyAsrAssets, name)
-            if (out.isFile && out.length() > 0L) continue
+            if (sameRef && out.isFile && out.length() > 0L) continue
             logger.lifecycle("下载模型 $name ...")
             val tmp = File(tinyAsrAssets, "$name.part")
-            URL("https://raw.githubusercontent.com/dkaraush/tinyasr/$tinyAsrRef/models/$name")
+            URL("https://huggingface.co/TelegramMessenger/TinyASR/resolve/$hfModelRef/models/$name")
                 .openStream()
                 .use { input -> tmp.outputStream().use { input.copyTo(it) } }
             if (!tmp.renameTo(out)) throw GradleException("无法写入模型文件：$name")
         }
+        tinyAsrModelRefStamp.parentFile.mkdirs()
+        tinyAsrModelRefStamp.writeText(hfModelRef)
     }
 }
 

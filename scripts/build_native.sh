@@ -13,7 +13,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TINYASR_REPO="${TINYASR_REPO:-https://github.com/dkaraush/tinyasr.git}"
-TINYASR_REF="${TINYASR_REF:-c2e03f26442ab2e4b9e14c3919a85eede2f86d84}"
+TINYASR_REF="${TINYASR_REF:-ded454f}"
 ANDROID_API="${ANDROID_API:-26}"
 TARGET="aarch64-linux-android"
 ABI="arm64-v8a"

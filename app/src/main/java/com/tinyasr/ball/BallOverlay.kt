@@ -22,11 +22,12 @@ import kotlin.math.hypot
  * 悬浮球。
  *  - TYPE_APPLICATION_OVERLAY（需要“显示在其他应用上层”权限）
  *  - FLAG_NOT_FOCUSABLE：不抢输入框焦点，键盘与光标保持不变，不影响其它输入法
- *  - 单击开始/停止识别；拖动可以移动位置
+ *  - 单击开始/停止识别；双击切换语言优先级；长按打开设置；拖动移动位置
  */
 class BallOverlay(
     private val context: Context,
     private val onTap: () -> Unit,
+    private val onDoubleTap: () -> Unit,
     private val onLongPress: () -> Unit,
 ) {
     enum class State { IDLE, LOADING, LISTENING, ERROR }
@@ -69,7 +70,7 @@ class BallOverlay(
         background = bg
         alpha = 0.92f
         elevation = 6 * density
-        contentDescription = "TinyASR语音输入"
+        contentDescription = "TinyASR语音输入，单击开始或停止，双击切换语言优先级，长按打开设置，拖动移动"
         addView(
             icon,
             FrameLayout.LayoutParams((24 * density).toInt(), (24 * density).toInt(), Gravity.CENTER),
@@ -99,9 +100,24 @@ class BallOverlay(
     private var attached = false
     private val handler = Handler(Looper.getMainLooper())
     private var longPressed = false
+    private var pendingTap = false
+    private var secondTapCandidate = false
+    private var lastTapAt = 0L
+    private var lastTapX = 0f
+    private var lastTapY = 0f
+    private val doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout().toLong()
+    private val singleTapRunnable = Runnable {
+        if (pendingTap) {
+            pendingTap = false
+            onTap()
+        }
+    }
     private val longPressRunnable = Runnable {
         if (!dragging) {
             longPressed = true
+            handler.removeCallbacks(singleTapRunnable)
+            pendingTap = false
+            secondTapCandidate = false
             onLongPress()
         }
     }
@@ -122,6 +138,17 @@ class BallOverlay(
                     startY = params.y
                     dragging = false
                     longPressed = false
+                    val now = android.os.SystemClock.uptimeMillis()
+                    secondTapCandidate = pendingTap && now - lastTapAt <= doubleTapTimeout &&
+                        hypot((e.rawX - lastTapX).toDouble(), (e.rawY - lastTapY).toDouble()) <= slop * 2
+                    if (secondTapCandidate) {
+                        handler.removeCallbacks(singleTapRunnable)
+                        pendingTap = false
+                    } else if (pendingTap) {
+                        handler.removeCallbacks(singleTapRunnable)
+                        pendingTap = false
+                        onTap()
+                    }
                     handler.postDelayed(longPressRunnable, ViewConfiguration.getLongPressTimeout().toLong())
                     true
                 }
@@ -141,12 +168,33 @@ class BallOverlay(
                 }
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPressRunnable)
-                    if (dragging) Prefs.setBallPosition(context, params.x, params.y)
-                    else if (!longPressed) onTap()
+                    if (dragging) {
+                        handler.removeCallbacks(singleTapRunnable)
+                        pendingTap = false
+                        secondTapCandidate = false
+                        Prefs.setBallPosition(context, params.x, params.y)
+                    } else if (longPressed) {
+                        handler.removeCallbacks(singleTapRunnable)
+                        pendingTap = false
+                        secondTapCandidate = false
+                    } else if (secondTapCandidate) {
+                        secondTapCandidate = false
+                        handler.removeCallbacks(singleTapRunnable)
+                        pendingTap = false
+                        onDoubleTap()
+                    } else {
+                        pendingTap = true
+                        lastTapAt = android.os.SystemClock.uptimeMillis()
+                        lastTapX = e.rawX
+                        lastTapY = e.rawY
+                        handler.removeCallbacks(singleTapRunnable)
+                        handler.postDelayed(singleTapRunnable, doubleTapTimeout)
+                    }
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPressRunnable)
+                    secondTapCandidate = false
                     true
                 }
                 else -> false
@@ -161,6 +209,9 @@ class BallOverlay(
     }
 
     fun hide() {
+        handler.removeCallbacks(longPressRunnable)
+        handler.removeCallbacks(singleTapRunnable)
+        pendingTap = false
         if (!attached) return
         runCatching { wm.removeViewImmediate(root) }
         attached = false

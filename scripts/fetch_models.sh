@@ -10,15 +10,20 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TINYASR_REF="${TINYASR_REF:-c2e03f26442ab2e4b9e14c3919a85eede2f86d84}"
-BASE="https://raw.githubusercontent.com/dkaraush/tinyasr/${TINYASR_REF}/models"
+HF_MODEL_REF="${HF_MODEL_REF:-0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239}"
+BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/${HF_MODEL_REF}/models"
 DEST="$ROOT/app/src/main/assets/tinyasr"
+STAMP="$ROOT/app/build/tinyasr-model-ref.txt"
 FILES=(zh.tzf.gz en-ru-uk.tzf.gz tinylid.bin.gz silero_vad.onnx.gz)
 
-mkdir -p "$DEST"
+mkdir -p "$DEST" "$(dirname "$STAMP")"
+SAME_REF=false
+if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$HF_MODEL_REF" ]; then
+  SAME_REF=true
+fi
 for f in "${FILES[@]}"; do
   out="$DEST/$f"
-  if [ -s "$out" ] && gzip -t "$out" 2>/dev/null; then
+  if [ "$SAME_REF" = true ] && [ -s "$out" ] && gzip -t "$out" 2>/dev/null; then
     echo "已存在 $f"
     continue
   fi
@@ -31,6 +36,7 @@ done
 # 校验：解压后的 TinyASR 模型文件头必须是 "TZF"
 magic="$(gzip -dc "$DEST/zh.tzf.gz" | head -c 3 || true)"
 [ "$magic" = "TZF" ] || { echo "zh.tzf 文件头不正确"; exit 1; }
+printf '%s' "$HF_MODEL_REF" > "$STAMP"
 
-echo "模型准备完成："
+echo "模型准备完成（Hugging Face ${HF_MODEL_REF:0:7}）："
 du -h "$DEST"/*
