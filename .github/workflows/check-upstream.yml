@@ -1,0 +1,151 @@
+name: Check TinyASR upstream
+
+on:
+  schedule:
+    - cron: '0 21 * * *' # 每天 UTC 21:00（北京时间次日 05:00）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tinyasr-upstream-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.upstream.outputs.changed }}
+      tinyasr_ref: ${{ steps.upstream.outputs.tinyasr_ref }}
+      hf_model_ref: ${{ steps.upstream.outputs.hf_model_ref }}
+      release_tag: ${{ steps.upstream.outputs.release_tag }}
+      version_name: ${{ steps.upstream.outputs.version_name }}
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: 检查上游版本并准备自动发布
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          GH_API="https://api.github.com/repos/dkaraush/tinyasr/commits/main"
+          HF_API="https://huggingface.co/api/models/TelegramMessenger/TinyASR"
+          TINYASR_REF="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$GH_API" | jq -r '.sha')"
+          HF_MODEL_REF="$(curl -fsSL "$HF_API" | jq -r '.sha')"
+          [[ "$TINYASR_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::无法获取 GitHub 上游提交"; exit 1; }
+          [[ "$HF_MODEL_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::无法获取 Hugging Face 模型提交"; exit 1; }
+
+          STATE=".github/upstream-versions.json"
+          LAST_TINYASR="$(jq -r '.last_built.tinyasr_ref // ""' "$STATE")"
+          LAST_HF="$(jq -r '.last_built.hf_model_ref // ""' "$STATE")"
+          PENDING="$(jq -r 'if .pending == null then "" else "yes" end' "$STATE")"
+          same_ref() { [[ "$1" == "$2" || "$1" == "$2"* || "$2" == "$1"* ]]; }
+
+          CHANGED=false
+          if [[ -n "$PENDING" ]] || ! same_ref "$TINYASR_REF" "$LAST_TINYASR" || ! same_ref "$HF_MODEL_REF" "$LAST_HF"; then
+            CHANGED=true
+          fi
+
+          if [[ "$CHANGED" != true ]]; then
+            echo "上游无更新，无需构建。"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "tinyasr_ref=$TINYASR_REF" >> "$GITHUB_OUTPUT"
+            echo "hf_model_ref=$HF_MODEL_REF" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # 有未完成构建时沿用已分配版本，避免每次重试都递增版本号。
+          if [[ -z "$PENDING" ]]; then
+            read -r OLD_NAME OLD_CODE < <(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          s = Path('app/build.gradle.kts').read_text()
+          name = re.search(r'versionName\s*=\s*"([0-9]+)\.([0-9]+)\.([0-9]+)"', s)
+          code = re.search(r'versionCode\s*=\s*([0-9]+)', s)
+          if not name or not code:
+              raise SystemExit('无法读取 versionName/versionCode')
+          print('.'.join([name.group(1), name.group(2), str(int(name.group(3))+1)]), code.group(1))
+          PY
+            )
+            NEW_CODE=$((OLD_CODE + 1))
+            python3 - "$OLD_NAME" "$NEW_CODE" <<'PY'
+          import re, sys
+          from pathlib import Path
+          version, code = sys.argv[1:]
+          p = Path('app/build.gradle.kts')
+          s = p.read_text()
+          s, n1 = re.subn(r'versionName\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"', f'versionName = "{version}"', s, count=1)
+          s, n2 = re.subn(r'versionCode\s*=\s*[0-9]+', f'versionCode = {code}', s, count=1)
+          if n1 != 1 or n2 != 1: raise SystemExit('版本号更新失败')
+          p.write_text(s)
+          PY
+          else
+            OLD_NAME="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=*[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)"
+          fi
+
+          jq --arg tr "$TINYASR_REF" --arg hf "$HF_MODEL_REF" \
+            '.pending = {"tinyasr_ref":$tr,"hf_model_ref":$hf}' "$STATE" > "$STATE.tmp"
+          mv "$STATE.tmp" "$STATE"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$STATE" app/build.gradle.kts
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update TinyASR upstream and version"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=*[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "tinyasr_ref=$TINYASR_REF" >> "$GITHUB_OUTPUT"
+          echo "hf_model_ref=$HF_MODEL_REF" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "release_tag=v$VERSION_NAME" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    uses: ./.github/workflows/build-apk.yml
+    with:
+      tinyasr_ref: ${{ needs.check.outputs.tinyasr_ref }}
+      hf_model_ref: ${{ needs.check.outputs.hf_model_ref }}
+      publish_release: true
+      release_tag: ${{ needs.check.outputs.release_tag }}
+      source_ref: ${{ github.ref_name }}
+      version_already_bumped: true
+    secrets: inherit
+
+  finalize:
+    needs: [check, build]
+    if: needs.check.outputs.changed == 'true' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - name: 标记上游版本已成功构建
+        env:
+          TINYASR_REF: ${{ needs.check.outputs.tinyasr_ref }}
+          HF_MODEL_REF: ${{ needs.check.outputs.hf_model_ref }}
+        run: |
+          set -euo pipefail
+          STATE=".github/upstream-versions.json"
+          jq --arg tr "$TINYASR_REF" --arg hf "$HF_MODEL_REF" \
+            '.last_built = {"tinyasr_ref":$tr,"hf_model_ref":$hf} | .pending = null' "$STATE" > "$STATE.tmp"
+          mv "$STATE.tmp" "$STATE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$STATE"
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: mark TinyASR upstream build successful"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
