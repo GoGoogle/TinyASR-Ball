@@ -207,10 +207,13 @@ class MainActivity : ComponentActivity() {
         content.addView(
             text(
                 "悬浮球首次显示时位于屏幕水平中间；拖动后会记住位置，下次显示时恢复。" +
-                    "单击开始/停止识别，双击切换中文/英文优先，长按进入本设置界面。拖动后会保存位置。悬浮球不会抢走输入框焦点，也不会切换或修改你正在使用的输入法。",
+                    "单击开始/停止识别，双击执行下方设置的操作，长按进入本设置界面。拖动后会保存位置。悬浮球不会抢走输入框焦点，也不会切换或修改你正在使用的输入法。",
                 13f,
             ),
         )
+
+        content.addView(text("双击悬浮球执行", 14f, bold = true))
+        content.addView(buildDoubleTapActionGroup())
 
         content.addView(section("四、静音自动停止"))
         content.addView(text("识别过程中，连续检测不到语音达到设定时长后自动停止。设置为关闭则不自动停止。", 13f))
@@ -248,6 +251,27 @@ class MainActivity : ComponentActivity() {
         group.check(if (Prefs.langPriority(this) == "en") en.id else zh.id)
         group.setOnCheckedChangeListener { _, id ->
             Prefs.setLangPriority(this, if (id == en.id) "en" else "zh")
+        }
+        return group
+    }
+
+    private fun buildDoubleTapActionGroup(): RadioGroup {
+        val language = RadioButton(this).apply {
+            text = "切换优先识别中英文（默认）"
+            id = View.generateViewId()
+        }
+        val clear = RadioButton(this).apply {
+            text = "清空当前输入框所有内容"
+            id = View.generateViewId()
+        }
+        val group = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            addView(language)
+            addView(clear)
+        }
+        group.check(if (Prefs.doubleTapAction(this) == "clear") clear.id else language.id)
+        group.setOnCheckedChangeListener { _, id ->
+            Prefs.setDoubleTapAction(this, if (id == clear.id) "clear" else "language")
         }
         return group
     }

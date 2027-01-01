@@ -22,7 +22,7 @@ import kotlin.math.hypot
  * 悬浮球。
  *  - TYPE_APPLICATION_OVERLAY（需要“显示在其他应用上层”权限）
  *  - FLAG_NOT_FOCUSABLE：不抢输入框焦点，键盘与光标保持不变，不影响其它输入法
- *  - 单击开始/停止识别；双击切换语言优先级；长按打开设置；拖动移动位置
+ *  - 单击开始/停止识别；双击执行设置的操作；长按打开设置；拖动移动位置
  */
 class BallOverlay(
     private val context: Context,
@@ -70,7 +70,7 @@ class BallOverlay(
         background = bg
         alpha = 0.92f
         elevation = 6 * density
-        contentDescription = "TinyASR语音输入，单击开始或停止，双击切换语言优先级，长按打开设置，拖动移动"
+        contentDescription = "TinyASR语音输入，单击开始或停止，双击执行设置的操作，长按打开设置，拖动移动"
         addView(
             icon,
             FrameLayout.LayoutParams((24 * density).toInt(), (24 * density).toInt(), Gravity.CENTER),

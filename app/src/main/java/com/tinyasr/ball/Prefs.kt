@@ -11,6 +11,7 @@ object Prefs {
     private const val KEY_BALL_Y = "ball_y"
     private const val KEY_BALL_POSITION_SET = "ball_position_set"
     private const val KEY_SILENCE_TIMEOUT = "silence_timeout_seconds"
+    private const val KEY_DOUBLE_TAP_ACTION = "double_tap_action"
 
     private fun sp(context: Context) =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -39,6 +40,16 @@ object Prefs {
             .putInt(KEY_BALL_X, x)
             .putInt(KEY_BALL_Y, y)
             .putBoolean(KEY_BALL_POSITION_SET, true)
+            .apply()
+    }
+
+    /** 双击悬浮球动作：language（默认）或 clear。 */
+    fun doubleTapAction(context: Context): String =
+        sp(context).getString(KEY_DOUBLE_TAP_ACTION, "language") ?: "language"
+
+    fun setDoubleTapAction(context: Context, action: String) {
+        sp(context).edit()
+            .putString(KEY_DOUBLE_TAP_ACTION, if (action == "clear") "clear" else "language")
             .apply()
     }
 

@@ -116,6 +116,15 @@ class TextInjector {
         c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
 
     companion object {
+        /** 清空指定的可编辑输入框全部内容。 */
+        fun clear(field: AccessibilityNodeInfo): Boolean {
+            if (!field.isEditable || !field.refresh()) return false
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+            }
+            return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        }
+
         /** 找到当前拥有焦点的可编辑输入框（优先活动窗口，其次遍历所有窗口）。 */
         fun findFocusedEditable(service: AccessibilityService): AccessibilityNodeInfo? {
             val focus = service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)

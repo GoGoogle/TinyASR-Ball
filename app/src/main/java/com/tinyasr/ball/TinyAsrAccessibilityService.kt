@@ -84,6 +84,24 @@ class TinyAsrAccessibilityService : AccessibilityService(), AsrBus.Listener {
     }
 
     private fun onBallDoubleTap() {
+        if (Prefs.doubleTapAction(this) == "clear") {
+            if (sessionActive) {
+                AsrService.stop(this)
+                sessionActive = false
+                injector.end()
+                ball?.setState(BallOverlay.State.IDLE)
+            }
+            val field = TextInjector.findFocusedEditable(this)
+            if (field == null) {
+                Toast.makeText(this, "未找到当前输入框", Toast.LENGTH_SHORT).show()
+            } else if (TextInjector.clear(field)) {
+                Toast.makeText(this, "已清空当前输入框", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "当前输入框不支持清空操作", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+
         val next = if (Prefs.langPriority(this) == "zh") "en" else "zh"
         Prefs.setLangPriority(this, next)
         val label = if (next == "zh") "中文优先" else "英文优先"
