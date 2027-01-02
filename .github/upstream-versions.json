@@ -1,10 +1,7 @@
 {
   "last_built": {
-    "tinyasr_ref": "388ffb2eb7d3ba39d9c6b39272f2d6a47b1dc454",
-    "hf_model_ref": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
-  },
-  "pending": {
     "tinyasr_ref": "82df8aaa266baacd80f54f80459028dd24e55b31",
     "hf_model_ref": "688bb321efd4609a4ff1378647faba0a6ce4e48e"
-  }
+  },
+  "pending": null
 }
