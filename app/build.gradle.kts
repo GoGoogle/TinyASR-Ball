@@ -17,8 +17,8 @@ android {
         applicationId = "com.tinyasr.ball"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.0.5"
 
         // 只支持 ARM64 真机（TinyASR 原生库只编译了 arm64-v8a）
         ndk {
